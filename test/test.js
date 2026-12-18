@@ -1,3 +1,4 @@
+import {spawnSync} from 'node:child_process';
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
@@ -336,6 +337,51 @@ test('--stdin with invalid input reports violations', async t => {
   t.is(error.stdout, '');
   t.is(error.stderr.match(errorPattern).length, 2);
   t.is(error.exitCode, 1);
+});
+
+test('--stdin --fix writes only corrected Markdown', async t => {
+  const input = '# Heading\n\nText \n';
+  const result = await spawn('../markdownlint.js', ['--stdin', '--fix'], {input});
+  t.is(result.stdout, '# Heading\n\nText');
+  t.is(result.stderr, '');
+  t.is(result.exitCode, 0);
+});
+
+test('--stdin --fix preserves corrected CRLF and UTF-8 output', t => {
+  const input = '# Heading\r\n\r\ncaf\u{E9} \r\n';
+  const result = spawnSync(process.execPath, ['../markdownlint.js', '--stdin', '--fix'], {encoding: 'utf8', input});
+  t.is(result.stdout, '# Heading\r\n\r\ncaf\u{E9}\r\n');
+  t.is(result.stderr, '');
+  t.is(result.status, 0);
+});
+
+test('--stdin --fix reports remaining errors separately', async t => {
+  const input = 'Not a heading\n\nText \n';
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--stdin', '--fix'], {input}));
+  t.is(error.stdout, 'Not a heading\n\nText');
+  t.regex(error.stderr, /MD041/v);
+  t.notRegex(error.stderr, /MD009/v);
+  t.is(error.exitCode, 1);
+});
+
+test('--stdin --fix --output keeps diagnostics out of formatted stdout', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-stdin-fix-'));
+  const output = path.join(directory, 'issues.json');
+  t.teardown(() => fs.rmSync(directory, {recursive: true, force: true}));
+  const input = 'Not a heading\n\nText \n';
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--stdin', '--fix', '--json', '--output', output], {input}));
+  t.is(error.stdout, 'Not a heading\n\nText');
+  t.is(error.stderr, '');
+  t.is(error.exitCode, 1);
+  const issues = JSON.parse(fs.readFileSync(output, 'utf8'));
+  t.deepEqual(issues.map(issue => issue.ruleNames[0]), ['MD041']);
+});
+
+test('--stdin --fix accepts empty input', async t => {
+  const result = await spawn('../markdownlint.js', ['--stdin', '--fix'], {input: ''});
+  t.is(result.stdout, '');
+  t.is(result.stderr, '');
+  t.is(result.exitCode, 0);
 });
 
 test('stdin support does not interfere with file linting', async t => {
