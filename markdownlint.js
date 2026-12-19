@@ -5,7 +5,9 @@ import path from 'node:path';
 import Module from 'node:module';
 import os from 'node:os';
 import process from 'node:process';
-import {program} from 'commander';
+import {text as readText} from 'node:stream/consumers';
+import {Option, program} from 'commander';
+import {patchCoordinates} from '@mattbusel/throng-review/coordinates';
 import {globSync} from 'tinyglobby';
 import {applyFixes} from 'markdownlint';
 import {lint, readConfig} from 'markdownlint/sync';
@@ -141,6 +143,46 @@ function prepareFileList(files, fileExtensions, previousResults) {
   }));
 }
 
+function addedLinesByFile(input) {
+  const added = new Map();
+  if (!input.trim()) {
+    return added;
+  }
+
+  if (!input.startsWith('diff --git ')) {
+    program.error('Expected a patch from git diff on STDIN');
+  }
+
+  for (const patch of input.split(/\n(?=diff --git )/v)) {
+    const start = patch.indexOf('\n@@ ');
+    if (start === -1) {
+      continue;
+    }
+
+    const file = /^\+\+\+ (.+)$/mv.exec(patch.slice(0, start))?.[1].replace(/\t$/v, '');
+    if (file === '/dev/null') {
+      continue;
+    }
+
+    if (!file?.startsWith('b/')) {
+      program.error('Expected a b/ path from git diff. Use git -c core.quotePath=false diff --default-prefix');
+    }
+
+    const lines = new Set();
+    for (const row of patchCoordinates(patch)) {
+      if (row.type === 'added') {
+        lines.add(row.newLine);
+      }
+    }
+
+    if (lines.size > 0) {
+      added.set(path.resolve(file.slice(2)), lines);
+    }
+  }
+
+  return added;
+}
+
 function printResult(lintResult) {
   const results = Object.keys(lintResult).flatMap(file =>
     lintResult[file].map(result => {
@@ -214,6 +256,7 @@ program
   .option('-c, --config <configFile>', 'configuration file (JSON, JSONC, JS, TOML, or YAML)')
   .option('--configPointer <pointer>', 'JSON Pointer to object within configuration file', '')
   .option('-d, --dot', 'include files/folders with a dot (for example `.github`)')
+  .addOption(new Option('--diff', 'check added lines (patch on STDIN)').conflicts(['fix', 'stdin']))
   .option('-f, --fix', 'fix basic issues (does not work with STDIN)')
   .option('-i, --ignore <file|directory|glob>', 'file(s) to ignore/exclude', concatArray, [])
   .option('-j, --json', 'write issues in json format')
@@ -290,7 +333,7 @@ const ignores = prepareFileList(options.ignore, null, inputs);
 const customRules = loadCustomRules(options.rules);
 const diff = inputs.filter(file => ignores.every(ignore => ignore.absolute !== file.absolute)).map(paths => paths.original);
 
-function lintAndPrint(stdin, files) {
+function lintAndPrint(stdin, files, added) {
   files ||= [];
   const configuration = readConfiguration(options.config);
   const config = jsonpointer.get(configuration, options.configPointer) || {};
@@ -336,14 +379,27 @@ function lintAndPrint(stdin, files) {
   }
 
   const lintResult = lint(lintOptions);
+  if (added) {
+    // Lint the full file first so surrounding Markdown and inline directives still apply.
+    for (const file of Object.keys(lintResult)) {
+      const lines = added.get(path.resolve(file));
+      lintResult[file] = lintResult[file].filter(issue => lines.has(issue.lineNumber));
+    }
+  }
+
   printResult(lintResult);
 }
 
 try {
   if (inputs.length > 0 && !options.stdin) {
-    lintAndPrint(null, diff);
+    if (options.diff) {
+      const added = addedLinesByFile(await readText(process.stdin));
+      lintAndPrint(null, diff.filter(file => added.has(path.resolve(file))), added);
+    } else {
+      lintAndPrint(null, diff);
+    }
   } else if (inputs.length === 0 && options.stdin && !options.fix) {
-    import('node:stream/consumers').then(module => module.text(process.stdin)).then(lintAndPrint);
+    lintAndPrint(await readText(process.stdin));
   } else if (program.args.length > 0 && !options.stdin) {
     // Files, directories, or globs were given, but none of them resolved to a Markdown file.
     console.warn('No matching files found');

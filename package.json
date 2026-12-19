@@ -37,7 +37,11 @@
     "url": "https://github.com/igorshubovych/markdownlint-cli/issues"
   },
   "homepage": "https://github.com/igorshubovych/markdownlint-cli#readme",
+  "bundledDependencies": [
+    "@mattbusel/throng-review"
+  ],
   "dependencies": {
+    "@mattbusel/throng-review": "git+https://github.com/Mattbusel/throng.git#fd6da3d9f99a845a6fd16a3b29255f2c13b6d314",
     "commander": "~15.1.0",
     "deep-extend": "~0.6.0",
     "ignore": "~7.0.17",
