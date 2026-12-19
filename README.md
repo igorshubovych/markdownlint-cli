@@ -33,6 +33,7 @@ Options:
   -c, --config <configFile>                  configuration file (JSON, JSONC, JS, TOML, or YAML)
   --configPointer <pointer>                  JSON Pointer to object within configuration file (default: "")
   -d, --dot                                  include files/folders with a dot (for example `.github`)
+  --diff                                     check added lines (patch on STDIN)
   -f, --fix                                  fix basic issues (does not work with STDIN)
   -i, --ignore <file|directory|glob>         file(s) to ignore/exclude (default: [])
   -j, --json                                 write issues in json format
@@ -54,6 +55,26 @@ docker run -v $PWD:/workdir ghcr.io/igorshubovych/markdownlint-cli:latest "*.md"
 
 > **Note**
 > Because `--enable` and `--disable` are [variadic arguments that accept multiple values][commander-variadic], it is necessary to end the list by passing `--` before the `<files|directories|globs>` argument like so: `markdownlint --disable MD013 -- README.md`.
+
+### Check added lines
+
+Pipe a Git patch into `--diff` to report issues only on lines you added or edited.
+Compare tracked Markdown files under the current directory with the last commit:
+
+```bash
+git -c core.quotePath=false diff --relative --default-prefix HEAD |
+  markdownlint --diff "**/*.md"
+```
+
+Globs and ignore rules still select the files to check.
+The CLI reads each matching changed file from disk.
+Surrounding headings, code fences, and inline directives still apply.
+Only issues on added lines appear in text or JSON output.
+Errors elsewhere in the file do not affect the exit code.
+An empty patch reports no issues.
+Use a patch matching the files on disk, with the usual `b/` prefix for new paths.
+Git leaves untracked files out.
+You cannot combine `--diff` with `--stdin` or `--fix`.
 
 ### Globbing
 
