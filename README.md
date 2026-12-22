@@ -33,12 +33,12 @@ Options:
   -c, --config <configFile>                  configuration file (JSON, JSONC, JS, TOML, or YAML)
   --configPointer <pointer>                  JSON Pointer to object within configuration file (default: "")
   -d, --dot                                  include files/folders with a dot (for example `.github`)
-  -f, --fix                                  fix basic issues (does not work with STDIN)
+  -f, --fix                                  fix basic issues (write fixed STDIN to STDOUT)
   -i, --ignore <file|directory|glob>         file(s) to ignore/exclude (default: [])
   -j, --json                                 write issues in json format
   -o, --output <outputFile>                  write issues to file (no console)
   -p, --ignore-path <file>                   path to file with ignore pattern(s)
-  -q, --quiet                                do not write issues to STDOUT
+  -q, --quiet                                do not write issues to STDERR
   -r, --rules <file|directory|glob|package>  include custom rule files (default: [])
   -s, --stdin                                read from STDIN (does not work with files)
   --enable <rules...>                        Enable certain rules, e.g. --enable MD013 MD041 --
@@ -54,6 +54,11 @@ docker run -v $PWD:/workdir ghcr.io/igorshubovych/markdownlint-cli:latest "*.md"
 
 > **Note**
 > Because `--enable` and `--disable` are [variadic arguments that accept multiple values][commander-variadic], it is necessary to end the list by passing `--` before the `<files|directories|globs>` argument like so: `markdownlint --disable MD013 -- README.md`.
+
+### Formatting standard input
+
+Use `markdownlint --stdin --fix < input.md > output.md` to format Markdown without editing the input file.
+The resulting Markdown goes to standard output. Remaining lint issues go to standard error (or to the file specified by `--output`), and remaining errors still produce exit status 1, as with file-based `--fix`.
 
 ### Globbing
 

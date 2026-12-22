@@ -214,12 +214,12 @@ program
   .option('-c, --config <configFile>', 'configuration file (JSON, JSONC, JS, TOML, or YAML)')
   .option('--configPointer <pointer>', 'JSON Pointer to object within configuration file', '')
   .option('-d, --dot', 'include files/folders with a dot (for example `.github`)')
-  .option('-f, --fix', 'fix basic issues (does not work with STDIN)')
+  .option('-f, --fix', 'fix basic issues (write fixed STDIN to STDOUT)')
   .option('-i, --ignore <file|directory|glob>', 'file(s) to ignore/exclude', concatArray, [])
   .option('-j, --json', 'write issues in json format')
   .option('-o, --output <outputFile>', 'write issues to file (no console)')
   .option('-p, --ignore-path <file>', 'path to file with ignore pattern(s)')
-  .option('-q, --quiet', 'do not write issues to STDOUT')
+  .option('-q, --quiet', 'do not write issues to STDERR')
   .option('-r, --rules <file|directory|glob|package>', 'include custom rule files', concatArray, [])
   .option('-s, --stdin', 'read from STDIN (does not work with files)')
   .option('--enable <rules...>', 'Enable certain rules, e.g. --enable MD013 MD041 --')
@@ -311,14 +311,14 @@ function lintAndPrint(stdin, files) {
     customRules,
     files,
   };
-  // eslint-disable-next-line unicorn/no-immediate-mutation
-  if (stdin) {
-    lintOptions.strings = {
-      stdin,
-    };
-  }
-
-  if (options.fix) {
+  if (stdin !== null) {
+    lintOptions.strings = {stdin};
+    if (options.fix) {
+      const fixes = lint(lintOptions).stdin;
+      lintOptions.strings.stdin = applyFixes(stdin, fixes);
+      process.stdout.write(lintOptions.strings.stdin);
+    }
+  } else if (options.fix) {
     const fixOptions = {...lintOptions};
     for (const file of files) {
       fixOptions.files = [file];
@@ -342,8 +342,9 @@ function lintAndPrint(stdin, files) {
 try {
   if (inputs.length > 0 && !options.stdin) {
     lintAndPrint(null, diff);
-  } else if (inputs.length === 0 && options.stdin && !options.fix) {
-    import('node:stream/consumers').then(module => module.text(process.stdin)).then(lintAndPrint);
+  } else if (inputs.length === 0 && options.stdin && (!options.fix || program.args.length === 0)) {
+    const {text} = await import('node:stream/consumers');
+    lintAndPrint(await text(process.stdin));
   } else if (program.args.length > 0 && !options.stdin) {
     // Files, directories, or globs were given, but none of them resolved to a Markdown file.
     console.warn('No matching files found');
