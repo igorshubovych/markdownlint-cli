@@ -245,20 +245,14 @@ test('dir linting works with failing .markdown files and absolute path', async t
 
 for (const name of ['docs (old)', '[slug]']) {
   test(`dir linting and dir ignore work when the directory is named ${name}`, async t => {
-    const cwd = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'markdownlint-cli-'));
-    try {
-      fs.mkdirSync(path.join(cwd, name));
-      fs.copyFileSync('incorrect.md', path.join(cwd, name, 'incorrect.md'));
-      const error = await t.throwsAsync(() => spawn(path.resolve('../markdownlint.js'), [name], {cwd}));
-      t.is(error.stderr.match(errorPattern).length, 7);
-      t.is(error.exitCode, 1);
+    const directory = `glob-characters/${name}`;
+    const error = await t.throwsAsync(() => spawn('../markdownlint.js', [directory]));
+    t.is(error.stderr.match(errorPattern).length, 7);
+    t.is(error.exitCode, 1);
 
-      const result = await spawn(path.resolve('../markdownlint.js'), [name, '--ignore', name], {cwd});
-      t.is(result.stderr, '');
-      t.is(result.exitCode, 0);
-    } finally {
-      await fsPromises.rm(cwd, {recursive: true});
-    }
+    const result = await spawn('../markdownlint.js', [directory, '--ignore', directory]);
+    t.is(result.stderr, '');
+    t.is(result.exitCode, 0);
   });
 }
 
