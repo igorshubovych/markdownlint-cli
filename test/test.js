@@ -107,6 +107,49 @@ test('linting of correct Markdown file with inline YAML configuration yields no 
   t.is(result.exitCode, 0);
 });
 
+test('--diff reports only added lines and keeps context for heading rules', async t => {
+  const input = [
+    'diff --git a/incorrect.md b/incorrect.md',
+    '--- a/incorrect.md',
+    '+++ b/incorrect.md',
+    '@@ -1,2 +1,3 @@',
+    ' ## header 2',
+    '+# header',
+    ' ',
+  ].join('\r\n');
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--diff', '--json', 'incorrect.md'], {input}));
+  t.is(error.exitCode, 1);
+  const results = JSON.parse(error.stderr);
+  t.is(results.length, 1);
+  t.is(results[0].lineNumber, 2);
+  t.is(results[0].ruleNames[0], 'MD022');
+});
+
+test('--diff ignores existing errors and does not select files from the patch', async t => {
+  const input = 'diff --git a/missing.md b/missing.md\n--- a/missing.md\n+++ b/missing.md\n@@ -0,0 +1 @@\n+invalid\n';
+  const result = await spawn('../markdownlint.js', ['--diff', 'incorrect.md'], {input});
+  t.is(result.exitCode, 0);
+  t.is(result.stderr, '');
+});
+
+test('--diff rejects malformed input', async t => {
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--diff', 'correct.md'], {input: 'hello'}));
+  t.regex(error.stderr, /git diff/v);
+});
+
+for (const option of ['--fix', '--stdin']) {
+  test(`--diff conflicts with ${option}`, async t => {
+    const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--diff', option, 'correct.md']));
+    t.regex(error.stderr, /cannot be used/v);
+  });
+}
+
+test('--diff accepts an empty patch', async t => {
+  const result = await spawn('../markdownlint.js', ['--diff', 'incorrect.md'], {input: ''});
+  t.is(result.exitCode, 0);
+  t.is(result.stderr, '');
+});
+
 test('linting of incorrect Markdown file fails', async t => {
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--config', 'test-config.json', 'incorrect.md']));
   t.is(error.stdout, '');
