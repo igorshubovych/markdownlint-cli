@@ -243,6 +243,19 @@ test('dir linting works with failing .markdown files and absolute path', async t
   t.is(error.exitCode, 1);
 });
 
+for (const name of ['docs (old)', '[slug]']) {
+  test(`dir linting and dir ignore work when the directory is named ${name}`, async t => {
+    const directory = `glob-characters/${name}`;
+    const error = await t.throwsAsync(() => spawn('../markdownlint.js', [directory]));
+    t.is(error.stderr.match(errorPattern).length, 7);
+    t.is(error.exitCode, 1);
+
+    const result = await spawn('../markdownlint.js', [directory, '--ignore', directory]);
+    t.is(result.stderr, '');
+    t.is(result.exitCode, 0);
+  });
+}
+
 test('glob linting with failing files passes when failures ignored by glob', async t => {
   const result = await spawn('../markdownlint.js', ['--config', 'test-config.json', '**/i*.md', '--ignore', '**/incorrect.md']);
   t.is(result.stdout, '');

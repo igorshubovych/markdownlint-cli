@@ -6,7 +6,7 @@ import Module from 'node:module';
 import os from 'node:os';
 import process from 'node:process';
 import {program} from 'commander';
-import {globSync} from 'tinyglobby';
+import {escapePath, globSync} from 'tinyglobby';
 import {applyFixes} from 'markdownlint';
 import {lint, readConfig} from 'markdownlint/sync';
 import rc from 'run-con';
@@ -113,13 +113,13 @@ function prepareFileList(files, fileExtensions, previousResults) {
   files = files.map(file => {
     try {
       if (fs.lstatSync(file).isDirectory()) {
-        // Directory (file falls through to below)
+        // Directory (file falls through to below); escape its name so characters like `(` or `[` are not read as a glob
         if (previousResults) {
-          const matcher = new minimatch.Minimatch(posixPath(path.resolve(processCwd, path.join(file, '**', extensionGlobPart))), globOptions);
+          const matcher = new minimatch.Minimatch(path.posix.join(minimatch.escape(posixPath(path.resolve(processCwd, file)), {magicalBraces: true}), '**', extensionGlobPart), globOptions);
           return previousResults.filter(fileInfo => matcher.match(fileInfo.absolute)).map(fileInfo => fileInfo.original);
         }
 
-        return globSync(posixPath(path.join(file, '**', extensionGlobPart)), globOptions);
+        return globSync(path.posix.join(escapePath(posixPath(file)), '**', extensionGlobPart), globOptions);
       }
     } catch {
       // Not a directory, not a file, may be a glob
