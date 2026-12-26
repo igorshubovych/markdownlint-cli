@@ -37,6 +37,23 @@ test('--help option', async t => {
   t.is(result.exitCode, 0);
 });
 
+test('--init creates a starter config without replacing existing configuration', async t => {
+  const cwd = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'markdownlint-'));
+  t.teardown(() => fsPromises.rm(cwd, {recursive: true, force: true}));
+  const init = () => spawn(path.resolve('../markdownlint.js'), ['--init'], {cwd});
+  const file = path.join(cwd, '.markdownlint.json');
+  await init();
+  t.deepEqual(JSON.parse(await fsPromises.readFile(file, 'utf8')), {default: true});
+
+  await fsPromises.writeFile(file, '{}');
+  await t.throwsAsync(init);
+  t.is(await fsPromises.readFile(file, 'utf8'), '{}');
+
+  await fsPromises.rename(file, path.join(cwd, '.markdownlint.yml'));
+  await t.throwsAsync(init);
+  t.false(fs.existsSync(file));
+});
+
 test('no files shows help', async t => {
   const result = await spawn('../markdownlint.js', []);
   t.true(result.stdout.includes('--help'));

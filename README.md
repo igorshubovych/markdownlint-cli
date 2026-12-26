@@ -35,6 +35,7 @@ Options:
   -d, --dot                                  include files/folders with a dot (for example `.github`)
   -f, --fix                                  fix basic issues (does not work with STDIN)
   -i, --ignore <file|directory|glob>         file(s) to ignore/exclude (default: [])
+  --init                                     create a .markdownlint.json configuration file
   -j, --json                                 write issues in json format
   -o, --output <outputFile>                  write issues to file (no console)
   -p, --ignore-path <file>                   path to file with ignore pattern(s)

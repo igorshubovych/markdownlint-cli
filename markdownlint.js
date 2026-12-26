@@ -216,6 +216,7 @@ program
   .option('-d, --dot', 'include files/folders with a dot (for example `.github`)')
   .option('-f, --fix', 'fix basic issues (does not work with STDIN)')
   .option('-i, --ignore <file|directory|glob>', 'file(s) to ignore/exclude', concatArray, [])
+  .option('--init', 'create a .markdownlint.json configuration file')
   .option('-j, --json', 'write issues in json format')
   .option('-o, --output <outputFile>', 'write issues to file (no console)')
   .option('-p, --ignore-path <file>', 'path to file with ignore pattern(s)')
@@ -340,7 +341,14 @@ function lintAndPrint(stdin, files) {
 }
 
 try {
-  if (inputs.length > 0 && !options.stdin) {
+  if (options.init) {
+    const existingConfig = projectConfigFiles.find(file => fs.existsSync(file));
+    if (existingConfig) {
+      program.error(`Configuration already exists: ${existingConfig}`);
+    }
+
+    fs.writeFileSync('.markdownlint.json', '{"default": true}\n', {flag: 'wx'});
+  } else if (inputs.length > 0 && !options.stdin) {
     lintAndPrint(null, diff);
   } else if (inputs.length === 0 && options.stdin && !options.fix) {
     import('node:stream/consumers').then(module => module.text(process.stdin)).then(lintAndPrint);
