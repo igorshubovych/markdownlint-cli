@@ -66,11 +66,17 @@ function readConfiguration(userConfigFile) {
   for (const projectConfigFile of projectConfigFiles) {
     try {
       fs.accessSync(projectConfigFile);
+    } catch {
+      continue;
+    }
+
+    try {
       const projectConfig = readConfig(projectConfigFile, configParsers);
       config = {...config, ...projectConfig};
       break;
-    } catch {
-      // Ignore failure
+    } catch (error) {
+      console.error(`Cannot read or parse config file '${projectConfigFile}': ${error.message}`);
+      process.exit(exitCodes.unexpectedError);
     }
   }
 
