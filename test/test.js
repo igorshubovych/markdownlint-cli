@@ -501,6 +501,17 @@ test('.markdownlint.yaml in cwd is used instead of .markdownlint.yml', getCwdCon
 
 test('.markdownlint.json with JavaScript-style comments is handled', getCwdConfigFileTest('json-c'));
 
+test('invalid project configuration file is an error', async t => {
+  const error = await t.throwsAsync(() =>
+    spawn(path.resolve('..', 'markdownlint.js'), ['.'], {
+      cwd: path.join(import.meta.dirname, 'config-files', 'invalid-yaml'),
+    }),
+  );
+  t.is(error.stdout, '');
+  t.regex(error.stderr, /^Cannot read or parse config file '\.markdownlint\.yaml': /v);
+  t.is(error.exitCode, 4);
+});
+
 test('invalid JSON Pointer', async t => {
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--config', 'nested-config.json', '--configPointer', 'INVALID', '**/*.md']));
   t.is(error.stdout, '');
