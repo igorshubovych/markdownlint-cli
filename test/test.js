@@ -685,6 +685,37 @@ test('.markdownlintignore is applied correctly', async t => {
   t.is(error.exitCode, 1);
 });
 
+test('directory arguments do not walk ignored directories', async t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-ignore-'));
+  t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
+
+  fs.mkdirSync(path.join(cwd, 'cache'));
+  fs.mkdirSync(path.join(cwd, 'docs'));
+  fs.writeFileSync(path.join(cwd, 'cache', 'ignored.md'), '# Ignored');
+  fs.writeFileSync(path.join(cwd, 'docs', 'ignored.md'), '# Ignored');
+  fs.writeFileSync(path.join(cwd, 'docs', 'included.md'), '# Included');
+  fs.writeFileSync(path.join(cwd, '.markdownlintignore'), 'cache/\ndocs/*\n!docs/included.md\n');
+
+  const trace = `
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import {syncBuiltinESMExports} from 'node:module';
+
+    const readdirSync = fs.readdirSync;
+    fs.readdirSync = (directory, ...args) => {
+      if (path.resolve(directory) === path.resolve('cache')) {
+        console.error('Walked the ignored directory');
+      }
+
+      return readdirSync(directory, ...args);
+    };
+    syncBuiltinESMExports();
+  `;
+  const error = await t.throwsAsync(() => spawn(`--import=data:text/javascript,${encodeURIComponent(trace)}`, [path.resolve('..', 'markdownlint.js'), '.'], {cwd}));
+  t.is(error.stderr.replaceAll('\\', '/'), 'docs/included.md:1:10 error MD047/single-trailing-newline Files should end with a single newline character');
+  t.is(error.exitCode, 1);
+});
+
 test('.markdownlintignore works with semi-absolute paths', async t => {
   const error = await t.throwsAsync(() =>
     spawn(path.resolve('..', 'markdownlint.js'), ['./incorrect.md'], {
