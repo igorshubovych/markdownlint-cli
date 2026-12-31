@@ -99,6 +99,13 @@ function readConfiguration(userConfigFile) {
   return config;
 }
 
+// Resolve a glob against the current directory, escaping the directory so only the glob itself is a pattern
+function absolutePattern(glob) {
+  const pattern = posixPath(path.resolve(processCwd, glob));
+  const cwd = posixPath(processCwd);
+  return pattern.startsWith(`${cwd}/`) ? minimatch.escape(cwd, {magicalBraces: true}) + pattern.slice(cwd.length) : pattern;
+}
+
 function prepareFileList(files, fileExtensions, previousResults) {
   const globOptions = {
     dot: Boolean(options.dot),
@@ -131,7 +138,7 @@ function prepareFileList(files, fileExtensions, previousResults) {
     } catch {
       // Not a directory, not a file, may be a glob
       if (previousResults) {
-        const matcher = new minimatch.Minimatch(posixPath(path.resolve(processCwd, file)), globOptions);
+        const matcher = new minimatch.Minimatch(absolutePattern(file), globOptions);
         return previousResults.filter(fileInfo => matcher.match(fileInfo.absolute)).map(fileInfo => fileInfo.original);
       }
 
