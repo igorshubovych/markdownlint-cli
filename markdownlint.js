@@ -5,6 +5,7 @@ import path from 'node:path';
 import Module from 'node:module';
 import os from 'node:os';
 import process from 'node:process';
+import {types} from 'node:util';
 import {program} from 'commander';
 import {escapePath, globSync} from 'tinyglobby';
 import {applyFixes} from 'markdownlint';
@@ -257,11 +258,19 @@ function tryResolvePath(filepath) {
   }
 }
 
+function defaultExport(ruleModule) {
+  if (types.isModuleNamespaceObject(ruleModule) && 'default' in ruleModule) {
+    return ruleModule.default;
+  }
+
+  return ruleModule;
+}
+
 function loadCustomRules(rules) {
   return rules.flatMap(rule => {
     try {
       const resolvedPath = [tryResolvePath(rule)];
-      const fileList = prepareFileList(resolvedPath, ['js', 'cjs', 'mjs']).flatMap(filepath => require(filepath.absolute));
+      const fileList = prepareFileList(resolvedPath, ['js', 'cjs', 'mjs']).flatMap(filepath => defaultExport(require(filepath.absolute)));
       if (fileList.length === 0) {
         throw new Error('No such rule');
       }

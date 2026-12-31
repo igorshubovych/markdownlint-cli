@@ -1,0 +1,5 @@
+{
+  "name": "markdownlint-cli-local-test-rule-esm",
+  "type": "module",
+  "main": "index.js"
+}
