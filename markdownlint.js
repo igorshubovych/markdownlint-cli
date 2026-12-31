@@ -5,6 +5,7 @@ import path from 'node:path';
 import Module from 'node:module';
 import os from 'node:os';
 import process from 'node:process';
+import {types} from 'node:util';
 import {program} from 'commander';
 import {escapePath, globSync} from 'tinyglobby';
 import {applyFixes} from 'markdownlint';
@@ -258,7 +259,7 @@ function tryResolvePath(filepath) {
 }
 
 function defaultExport(ruleModule) {
-  if (ruleModule && ruleModule[Symbol.toStringTag] === 'Module' && 'default' in ruleModule) {
+  if (types.isModuleNamespaceObject(ruleModule) && 'default' in ruleModule) {
     return ruleModule.default;
   }
 
