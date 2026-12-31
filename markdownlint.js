@@ -98,14 +98,14 @@ function readConfiguration(userConfigFile) {
   return config;
 }
 
-function prepareFileList(files, fileExtensions, previousResults, getIgnoredDirectories) {
+function prepareFileList(files, fileExtensions, previousResults, globFs) {
   const globOptions = {
+    fs: globFs,
     dot: Boolean(options.dot),
     onlyFiles: true,
     expandDirectories: false,
     caseSensitiveMatch: !(os.platform() === 'win32' || os.platform() === 'darwin'),
   };
-  const expandGlob = pattern => globSync(pattern, {...globOptions, ignore: getIgnoredDirectories?.()});
   let extensionGlobPart = '*.';
   if (!fileExtensions) {
     // Match everything
@@ -126,7 +126,7 @@ function prepareFileList(files, fileExtensions, previousResults, getIgnoredDirec
           return previousResults.filter(fileInfo => matcher.match(fileInfo.absolute)).map(fileInfo => fileInfo.original);
         }
 
-        return expandGlob(path.posix.join(escapePath(posixPath(file)), '**', extensionGlobPart));
+        return globSync(path.posix.join(escapePath(posixPath(file)), '**', extensionGlobPart), globOptions);
       }
     } catch {
       // Not a directory, not a file, may be a glob
@@ -135,7 +135,7 @@ function prepareFileList(files, fileExtensions, previousResults, getIgnoredDirec
         return previousResults.filter(fileInfo => matcher.match(fileInfo.absolute)).map(fileInfo => fileInfo.original);
       }
 
-      return expandGlob(file);
+      return globSync(file, globOptions);
     }
 
     // File
@@ -282,32 +282,33 @@ if (options.ignorePath) {
   existsSync = () => true;
 }
 
-// eslint-disable-next-line unicorn/consistent-boolean-name
-let ignoreFilter = () => true;
-let getIgnoredDirectories;
+let globFs;
+let isIgnored = () => false;
 if (existsSync(ignorePath)) {
   const ignoreText = fs.readFileSync(ignorePath, fsOptions);
   const ignore = require('ignore');
   const ignoreInstance = ignore().add(ignoreText);
   // Paths outside the current directory can't match its ignore file, and `ignore` throws on them
-  ignoreFilter = fileInfo => fileInfo.relative.startsWith(`..${path.sep}`) || path.isAbsolute(fileInfo.relative) || !ignoreInstance.ignores(fileInfo.relative);
-  let ignoredDirectories;
-  getIgnoredDirectories = () => {
-    if (!ignoredDirectories) {
-      try {
-        ignoredDirectories = fs.readdirSync(processCwd, {withFileTypes: true})
-          .filter(entry => entry.isDirectory() && ignoreInstance.ignores(`${entry.name}/`))
-          .map(entry => `${escapePath(posixPath(path.resolve(processCwd, entry.name)))}/**`);
-      } catch {
-        ignoredDirectories = [];
-      }
-    }
+  isIgnored = relative => !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) && ignoreInstance.ignores(relative);
+  // Tinyglobby's ignore option uses glob syntax, so apply the gitignore rules during traversal instead.
+  const symlinkTargets = new Set();
+  globFs = {
+    ...fs,
+    realpathSync(file, ...args) {
+      // The walker reads the resolved directory but returns files under the symlink's name.
+      const target = fs.realpathSync(file, ...args);
+      symlinkTargets.add(path.relative(processCwd, target));
+      return target;
+    },
 
-    return ignoredDirectories;
+    readdirSync(directory, ...args) {
+      const relative = path.relative(processCwd, directory);
+      return relative && !symlinkTargets.has(relative) && isIgnored(`${relative}${path.sep}`) ? [] : fs.readdirSync(directory, ...args);
+    },
   };
 }
 
-const inputs = prepareFileList(program.args, ['md', 'markdown'], undefined, getIgnoredDirectories).filter(value => ignoreFilter(value));
+const inputs = prepareFileList(program.args, ['md', 'markdown'], undefined, globFs).filter(file => !isIgnored(file.relative));
 const ignores = prepareFileList(options.ignore, null, inputs);
 const customRules = loadCustomRules(options.rules);
 const diff = inputs.filter(file => ignores.every(ignore => ignore.absolute !== file.absolute)).map(paths => paths.original);

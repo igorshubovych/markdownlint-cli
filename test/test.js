@@ -690,8 +690,10 @@ test('directory arguments do not walk ignored directories', async t => {
   t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
 
   fs.mkdirSync(path.join(cwd, 'cache'));
+  fs.mkdirSync(path.join(cwd, 'src', 'cache'), {recursive: true});
   fs.mkdirSync(path.join(cwd, 'docs'));
   fs.writeFileSync(path.join(cwd, 'cache', 'ignored.md'), '# Ignored');
+  fs.writeFileSync(path.join(cwd, 'src', 'cache', 'ignored.md'), '# Ignored');
   fs.writeFileSync(path.join(cwd, 'docs', 'ignored.md'), '# Ignored');
   fs.writeFileSync(path.join(cwd, 'docs', 'included.md'), '# Included');
   fs.writeFileSync(path.join(cwd, '.markdownlintignore'), 'cache/\ndocs/*\n!docs/included.md\n');
@@ -703,7 +705,7 @@ test('directory arguments do not walk ignored directories', async t => {
 
     const readdirSync = fs.readdirSync;
     fs.readdirSync = (directory, ...args) => {
-      if (path.resolve(directory) === path.resolve('cache')) {
+      if (path.basename(directory) === 'cache') {
         console.error('Walked the ignored directory');
       }
 
@@ -714,6 +716,19 @@ test('directory arguments do not walk ignored directories', async t => {
   const error = await t.throwsAsync(() => spawn(`--import=data:text/javascript,${encodeURIComponent(trace)}`, [path.resolve('..', 'markdownlint.js'), '.'], {cwd}));
   t.is(error.stderr.replaceAll('\\', '/'), 'docs/included.md:1:10 error MD047/single-trailing-newline Files should end with a single newline character');
   t.is(error.exitCode, 1);
+});
+
+test('an ignored directory can still be linted via a non-ignored symlink', async t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-symlink-'));
+  t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
+  const target = path.join(cwd, 'cache');
+  fs.mkdirSync(target);
+  fs.writeFileSync(path.join(target, 'linked.md'), '# Linked');
+  fs.symlinkSync(target, path.join(cwd, 'public'), 'junction');
+  fs.writeFileSync(path.join(cwd, '.markdownlintignore'), 'cache/\n');
+
+  const error = await t.throwsAsync(() => spawn(path.resolve('..', 'markdownlint.js'), ['.'], {cwd}));
+  t.is(error.stderr.replaceAll('\\', '/'), 'public/linked.md:1:8 error MD047/single-trailing-newline Files should end with a single newline character');
 });
 
 test('.markdownlintignore works with semi-absolute paths', async t => {
