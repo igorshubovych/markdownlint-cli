@@ -561,7 +561,7 @@ test('Multiple custom rules from single file loaded', async t => {
 test('Custom rules from directory loaded', async t => {
   const input = '# Input\n';
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--rules', 'custom-rules/files', '--stdin'], {input}));
-  const expected = ['stdin:1 error test-rule-1 Test rule broken', 'stdin:1 error test-rule-2 Test rule 2 broken', 'stdin:1 error test-rule-3 Test rule 3 broken', 'stdin:1 error test-rule-4 Test rule 4 broken'].join('\n');
+  const expected = ['stdin:1 error test-rule-1 Test rule broken', 'stdin:1 error test-rule-2 Test rule 2 broken', 'stdin:1 error test-rule-3 Test rule 3 broken', 'stdin:1 error test-rule-4 Test rule 4 broken', 'stdin:1 error test-rule-5 Test rule 5 broken'].join('\n');
   t.is(error.stdout, '');
   t.is(error.stderr, expected);
   t.is(error.exitCode, 1);
@@ -571,6 +571,15 @@ test('Custom rules from glob loaded', async t => {
   const input = '# Input\n';
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--rules', 'custom-rules/files/**/*.cjs', '--stdin'], {input}));
   const expected = ['stdin:1 error test-rule-1 Test rule broken', 'stdin:1 error test-rule-2 Test rule 2 broken', 'stdin:1 error test-rule-3 Test rule 3 broken', 'stdin:1 error test-rule-4 Test rule 4 broken'].join('\n');
+  t.is(error.stdout, '');
+  t.is(error.stderr, expected);
+  t.is(error.exitCode, 1);
+});
+
+test('Custom rule from ECMAScript module file loaded', async t => {
+  const input = '# Input\n';
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--rules', 'custom-rules/files/test-rule-5.mjs', '--stdin'], {input}));
+  const expected = ['stdin:1 error test-rule-5 Test rule 5 broken'].join('\n');
   t.is(error.stdout, '');
   t.is(error.stderr, expected);
   t.is(error.exitCode, 1);
@@ -606,6 +615,15 @@ test('Custom rule with scoped package name via --rules', async t => {
     }),
   );
   const expected = ['scoped-test.md:1 error scoped-rule Scoped rule'].join('\n');
+  t.is(error.stdout, '');
+  t.is(error.stderr, expected);
+  t.is(error.exitCode, 1);
+});
+
+test('Custom rule from ECMAScript module package loaded', async t => {
+  const input = '# Input\n';
+  const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--rules', './custom-rules/markdownlint-cli-local-test-rule-esm', '--stdin'], {input}));
+  const expected = ['stdin:1 error markdownlint-cli-local-test-rule-esm Test rule package esm broken'].join('\n');
   t.is(error.stdout, '');
   t.is(error.stderr, expected);
   t.is(error.exitCode, 1);

@@ -257,11 +257,19 @@ function tryResolvePath(filepath) {
   }
 }
 
+function defaultExport(ruleModule) {
+  if (ruleModule && ruleModule[Symbol.toStringTag] === 'Module' && 'default' in ruleModule) {
+    return ruleModule.default;
+  }
+
+  return ruleModule;
+}
+
 function loadCustomRules(rules) {
   return rules.flatMap(rule => {
     try {
       const resolvedPath = [tryResolvePath(rule)];
-      const fileList = prepareFileList(resolvedPath, ['js', 'cjs', 'mjs']).flatMap(filepath => require(filepath.absolute));
+      const fileList = prepareFileList(resolvedPath, ['js', 'cjs', 'mjs']).flatMap(filepath => defaultExport(require(filepath.absolute)));
       if (fileList.length === 0) {
         throw new Error('No such rule');
       }
