@@ -256,6 +256,23 @@ for (const name of ['docs (old)', '[slug]']) {
   });
 }
 
+for (const name of ['[slug]', '{a,b}']) {
+  test(`ignore glob works when the current directory is named ${name}`, async t => {
+    const temporary = await fsPromises.mkdtemp(path.join(os.tmpdir(), 'markdownlint-cli-'));
+    const cwd = path.join(temporary, name);
+    try {
+      fs.mkdirSync(path.join(cwd, 'docs'), {recursive: true});
+      fs.copyFileSync('incorrect.md', path.join(cwd, 'docs', 'incorrect.md'));
+
+      const result = await spawn(path.resolve('../markdownlint.js'), ['.', '--ignore', 'docs/*.md'], {cwd});
+      t.is(result.stderr, '');
+      t.is(result.exitCode, 0);
+    } finally {
+      await fsPromises.rm(temporary, {recursive: true});
+    }
+  });
+}
+
 test('glob linting with failing files passes when failures ignored by glob', async t => {
   const result = await spawn('../markdownlint.js', ['--config', 'test-config.json', '**/i*.md', '--ignore', '**/incorrect.md']);
   t.is(result.stdout, '');
