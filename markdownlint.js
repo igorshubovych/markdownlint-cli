@@ -119,7 +119,9 @@ function prepareFileList(files, fileExtensions, previousResults) {
 
   files = files.map(file => {
     try {
-      if (fs.lstatSync(file).isDirectory()) {
+      const stats = fs.lstatSync(file);
+      const target = stats.isSymbolicLink() && fs.existsSync(file) ? fs.statSync(file) : stats;
+      if (target.isDirectory()) {
         // Directory (file falls through to below); escape its name so characters like `(` or `[` are not read as a glob
         if (previousResults) {
           const matcher = new minimatch.Minimatch(path.posix.join(minimatch.escape(posixPath(path.resolve(processCwd, file)), {magicalBraces: true}), '**', extensionGlobPart), globOptions);
@@ -269,8 +271,11 @@ function defaultExport(ruleModule) {
 function loadCustomRules(rules) {
   return rules.flatMap(rule => {
     try {
-      const resolvedPath = [tryResolvePath(rule)];
-      const fileList = prepareFileList(resolvedPath, ['js', 'cjs', 'mjs']).flatMap(filepath => defaultExport(require(filepath.absolute)));
+      const resolvedPath = tryResolvePath(rule);
+      // A linked rule package is loaded through its entry point, not file by file
+      const isRuleSymbolicLink = fs.existsSync(resolvedPath) && fs.lstatSync(resolvedPath).isSymbolicLink();
+      const ruleFiles = isRuleSymbolicLink ? [path.resolve(resolvedPath)] : prepareFileList([resolvedPath], ['js', 'cjs', 'mjs']).map(file => file.absolute);
+      const fileList = ruleFiles.flatMap(filepath => defaultExport(require(filepath)));
       if (fileList.length === 0) {
         throw new Error('No such rule');
       }

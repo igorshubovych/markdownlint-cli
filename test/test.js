@@ -16,6 +16,18 @@ const spawn = (script, arguments_, options) =>
 const importWithTypeJson = async file => JSON.parse(await fsPromises.readFile(path.resolve(import.meta.dirname, file), 'utf8'));
 
 const packageJson = await importWithTypeJson('../package.json');
+const customRuleSource = (name, description) => `module.exports = {
+  names: ['${name}'],
+  description: '${description}',
+  tags: ['test'],
+  function: (parameters, onError) => {
+    onError({
+      lineNumber: 1,
+    });
+  },
+};
+`;
+
 const errorPattern = /(\.md|\.markdown|\.mdf|stdin):\d+(:\d+)? error MD\d{3}/gv;
 
 process.chdir('./test');
@@ -201,6 +213,36 @@ test('linting of unreadable Markdown file fails', async t => {
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--config', 'test-config.json', unreadablePath]));
   t.is(error.exitCode, 4);
   fs.unlinkSync(unreadablePath, {force: true});
+});
+
+test('linting a directory through a symbolic link works', async t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-cli-'));
+  t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
+
+  const directory = path.join(cwd, 'docs');
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, 'incorrect.md'), '# Heading!\n');
+  fs.symlinkSync(directory, path.join(cwd, 'linked-docs'), 'junction');
+
+  const error = await t.throwsAsync(() => spawn(path.resolve('..', 'markdownlint.js'), ['linked-docs'], {cwd}));
+  t.is(error.stdout, '');
+  t.is(error.stderr.replaceAll('\\', '/'), 'linked-docs/incorrect.md:1:10 error MD026/no-trailing-punctuation Trailing punctuation in heading [Punctuation: \'!\']');
+  t.is(error.exitCode, 1);
+});
+
+test('ignoring a directory through a symbolic link works', async t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-cli-'));
+  t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
+
+  const directory = path.join(cwd, 'docs');
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory, 'incorrect.md'), '# Heading!\n');
+  fs.symlinkSync(directory, path.join(cwd, 'linked-docs'), 'junction');
+
+  const error = await t.throwsAsync(() => spawn(path.resolve('..', 'markdownlint.js'), ['.', '--ignore', 'linked-docs'], {cwd}));
+  t.is(error.stdout, '');
+  t.is(error.stderr.replaceAll('\\', '/'), 'docs/incorrect.md:1:10 error MD026/no-trailing-punctuation Trailing punctuation in heading [Punctuation: \'!\']');
+  t.is(error.exitCode, 1);
 });
 
 test('linting of incorrect Markdown via npm run file fails with eol', async t => {
@@ -633,6 +675,30 @@ test('Custom rule from package loaded', async t => {
   const input = '# Input\n';
   const error = await t.throwsAsync(() => spawn('../markdownlint.js', ['--rules', './custom-rules/markdownlint-cli-local-test-rule', '--stdin'], {input}));
   const expected = ['stdin:1 error markdownlint-cli-local-test-rule Test rule package broken'].join('\n');
+  t.is(error.stdout, '');
+  t.is(error.stderr, expected);
+  t.is(error.exitCode, 1);
+});
+
+test('Custom rule package through a symbolic link loads only its entry point', async t => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'markdownlint-cli-'));
+  t.teardown(() => fs.rmSync(cwd, {recursive: true, force: true}));
+
+  const packageDirectory = path.join(cwd, 'real-rule-package');
+  fs.mkdirSync(packageDirectory);
+  fs.writeFileSync(path.join(packageDirectory, 'package.json'), JSON.stringify({
+    name: 'linked-rule-package',
+    main: './main.cjs',
+    type: 'commonjs',
+    private: true,
+  }));
+  fs.writeFileSync(path.join(packageDirectory, 'main.cjs'), customRuleSource('linked-package-rule', 'Linked package rule broken'));
+  fs.writeFileSync(path.join(packageDirectory, 'extra.cjs'), customRuleSource('extra-rule', 'Extra rule broken'));
+  fs.symlinkSync(packageDirectory, path.join(cwd, 'linked-rule-package'), 'junction');
+
+  const input = '# Input\n';
+  const error = await t.throwsAsync(() => spawn(path.resolve('..', 'markdownlint.js'), ['--rules', path.join(cwd, 'linked-rule-package'), '--stdin'], {cwd, input}));
+  const expected = ['stdin:1 error linked-package-rule Linked package rule broken'].join('\n');
   t.is(error.stdout, '');
   t.is(error.stderr, expected);
   t.is(error.exitCode, 1);
